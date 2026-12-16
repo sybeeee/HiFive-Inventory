@@ -1,0 +1,35 @@
+HIFIVE INVENTORY — PAKET REVISI ROLE, PREFERENSI, DAN DASHBOARD
+================================================================
+
+PAKET INI UNTUK MEMPERBARUI PROJECT YANG SUDAH TERPASANG DI XAMPP.
+
+1. Cadangkan folder project lama terlebih dahulu.
+2. Ekstrak folder "HiFive-Inventory-main" dari ZIP ini.
+3. Ganti folder lama di dalam:
+   C:\xampp\htdocs\HiFive-Inventory-Revisi-Web\HiFive-Inventory-main
+   dengan folder hasil ekstrak.
+4. Pastikan Apache dan MySQL aktif di XAMPP.
+5. Buka kembali website menggunakan URL localhost project.
+6. Tekan Ctrl + F5 agar browser memuat app.js dan styles.css versi terbaru.
+
+DATABASE:
+- Database hifive_inventory yang sudah berhasil di-import tidak perlu di-import ulang.
+- Perubahan ini tidak menambah atau menghapus tabel database.
+- Akun demo yang sudah ada tetap tersimpan di MySQL:
+  Admin: admin / admin123
+  Gudang: gudang / gudang123
+  Kasir: kasir / kasir123
+
+PERUBAHAN:
+- Menu disaring berdasarkan role dan halaman yang tidak diizinkan diarahkan ke Dashboard.
+- Dashboard dan Pengaturan menjadi menu bersama seluruh role.
+- Menu Laporan terpisah dihapus; ringkasan transaksi dan stok disatukan ke Dashboard.
+- Pengaturan memiliki tombol Light/Dark Mode yang dapat diklik dan disimpan per akun.
+- Admin dapat mengelola seluruh master data.
+- Gudang dapat mengelola data Barang, Kategori, dan Supplier.
+- Kasir difokuskan ke transaksi Kasir.
+
+CATATAN:
+- File api/setup.php tidak disertakan lagi karena akun demo sudah dibuat pada instalasi awal.
+- Menu Barang Masuk dan Penyesuaian Stok masih perlu backend operasional lanjutan agar pencatatan stok bisa disimpan langsung ke MySQL.
+- Koneksi aktual dan seluruh alur tetap harus diuji pada XAMPP laptop.

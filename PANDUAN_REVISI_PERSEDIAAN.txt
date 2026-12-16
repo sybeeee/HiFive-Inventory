@@ -1,0 +1,19 @@
+REVISI MENU PERSEDIAAN - HIFIVE INVENTORY
+
+Menu operasional Admin dan Gudang sekarang diringkas menjadi satu menu: Persediaan.
+Di dalamnya terdapat tiga bagian:
+1. Stok Barang: melihat stok saat ini, batas minimum, serta kondisi stok.
+2. Pergerakan Stok: satu formulir untuk mencatat Barang Masuk atau Barang Keluar manual.
+3. Riwayat Stok: mencatat setiap perubahan stok, termasuk penjualan melalui Kasir.
+
+Transaksi Kasir yang berhasil tetap otomatis mengurangi stok dan membuat riwayat bertipe Penjualan Kasir.
+Jangan mencatat penjualan sebagai Barang Keluar secara manual agar stok tidak berkurang dua kali.
+
+Pemasangan:
+- Backup folder project lama.
+- Ganti folder HiFive-Inventory-main dengan folder dari paket revisi ini.
+- Tidak perlu import database.sql ulang; endpoint memakai tabel stock_movements yang sudah ada pada skema sebelumnya.
+- Login sebagai Admin atau Gudang untuk membuka menu Persediaan.
+- Kasir tidak mendapatkan menu Persediaan.
+
+Catatan: fitur ini membutuhkan Apache dan MySQL aktif serta tabel products, users, categories, dan stock_movements yang sudah dibuat dari database.sql.

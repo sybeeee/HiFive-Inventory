@@ -1,12 +1,12 @@
 /* HiFive Inventory — Master Data CRUD
-   Front-end CRUD persistence uses localStorage for prototype/testing.
-   Replace the storage adapter with the team's API when the MySQL backend is ready. */
+   Master-data CRUD uses the PHP/MySQL API when running through XAMPP.
+   localStorage is retained only as a fallback for the static preview. */
 (function () {
   'use strict';
 
   const STORAGE_KEY = 'hifive_master_data_v1';
   const PAGE_SIZE = 5;
-  const MASTER_KEYS = new Set(['barang', 'kategori', 'satuan', 'supplier', 'pengguna']);
+  const MASTER_KEYS = new Set(['barang', 'kategori', 'satuan', 'supplier', 'pelanggan', 'pengguna']);
   let activePage = 1;
   let activeFilters = { query: '', status: '', relation: '' };
 
@@ -24,6 +24,10 @@
       { id: 'st-003', code: 'ST-03', name: 'Kilogram', symbol: 'kg', description: 'Beras dan telur', status: 'Aktif' },
       { id: 'st-004', code: 'ST-04', name: 'Liter', symbol: 'L', description: 'Minyak dan cairan', status: 'Aktif' },
       { id: 'st-005', code: 'ST-05', name: 'Kotak', symbol: 'box', description: 'Susu dan kemasan', status: 'Aktif' }
+    ],
+    customers: [
+      { id:'plg-001', code:'PLG-001', name:'Budi Santoso', phone:'0812-1111-2222', email:'', city:'Palembang', address:'Palembang', status:'Aktif' },
+      { id:'plg-002', code:'PLG-002', name:'Siti Aminah', phone:'0813-3333-4444', email:'', city:'Palembang', address:'Palembang', status:'Aktif' }
     ],
     suppliers: [
       { id: 'sup-001', code: 'SUP-001', name: 'Indofood', contact: 'Customer Service', phone: '0711-100200', email: 'sales@indofood.co.id', city: 'Palembang', address: 'Jl. Industri No. 10', status: 'Aktif' },
@@ -44,14 +48,15 @@
   const CONFIG = {
     barang: {
       title: 'Barang', crumb: 'MASTER DATA', icon: 'Barang',
-      description: 'Kelola katalog produk, kode barang, satuan, harga, dan batas minimum stok.',
+      description: 'Kelola katalog produk, kode barang, kategori, harga, satuan, dan batas minimum stok.',
       add: 'Tambah Barang', search: 'Cari barang berdasarkan kode atau nama...',
       columns: ['KODE', 'NAMA BARANG', 'KATEGORI', 'SATUAN', 'SUPPLIER', 'STOK', 'HARGA JUAL', 'STATUS', 'AKSI'],
       fields: [
         { name: 'code', label: 'Kode Barang / SKU', required: true, placeholder: 'Contoh: BRG-006' },
         { name: 'name', label: 'Nama Barang', required: true, placeholder: 'Masukkan nama barang' },
         { name: 'categoryId', label: 'Kategori', type: 'select', required: true, options: 'categories' },
-        { name: 'unitId', label: 'Satuan', type: 'select', required: true, options: 'units' },
+        { name: 'unitName', label: 'Nama Satuan', required: true, placeholder: 'Contoh: Botol' },
+        { name: 'unitSymbol', label: 'Simbol Satuan', required: true, placeholder: 'Contoh: btl' },
         { name: 'supplierId', label: 'Supplier', type: 'select', required: true, options: 'suppliers', full: true },
         { name: 'purchasePrice', label: 'Harga Beli (Rp)', type: 'number', required: true, min: '0', step: '1', placeholder: 'Contoh: 2500' },
         { name: 'salePrice', label: 'Harga Jual (Rp)', type: 'number', required: true, min: '0', step: '1', placeholder: 'Contoh: 3000' },
@@ -59,7 +64,7 @@
         { name: 'minStock', label: 'Batas Minimum Stok', type: 'number', required: true, min: '0', step: '0.01', placeholder: 'Contoh: 10' }
       ],
       formSections: [
-        { title: 'Informasi Barang', description: 'Identitas dan hubungan barang dengan master data.', fields: ['code','name','categoryId','unitId','supplierId'] },
+        { title: 'Informasi Barang', description: 'Identitas dan hubungan barang dengan master data.', fields: ['code','name','categoryId','unitName','unitSymbol','supplierId'] },
         { title: 'Harga & Persediaan', description: 'Harga beli, harga jual, stok saat ini, dan batas minimum.', fields: ['purchasePrice','salePrice','stock','minStock'] }
       ]
     },
@@ -104,6 +109,21 @@
         { name: 'status', label: 'Status', type: 'select', options: 'status' }
       ]
     },
+    pelanggan: {
+      title: 'Pelanggan', crumb: 'MASTER DATA', icon: 'Pelanggan',
+      description: 'Kelola data pelanggan minimarket dan riwayat hubungan transaksi.',
+      add: 'Tambah Pelanggan', search: 'Cari kode atau nama pelanggan...',
+      columns: ['KODE','NAMA PELANGGAN','KONTAK','EMAIL','KOTA','STATUS','AKSI'],
+      fields: [
+        {name:'code',label:'Kode Pelanggan',required:true,placeholder:'Contoh: PLG-006'},
+        {name:'name',label:'Nama Pelanggan',required:true,placeholder:'Nama pelanggan'},
+        {name:'phone',label:'Nomor Telepon',required:true,placeholder:'08xxxxxxxxxx'},
+        {name:'email',label:'Email',type:'email',placeholder:'pelanggan@email.com'},
+        {name:'city',label:'Kota',required:true,placeholder:'Kota'},
+        {name:'address',label:'Alamat',type:'textarea',full:true,placeholder:'Alamat pelanggan'},
+        {name:'status',label:'Status',type:'select',options:'status'}
+      ]
+    },
     pengguna: {
       title: 'Pengguna', crumb: 'PREFERENSI', icon: 'Pengguna',
       description: 'Kelola akun dan hak akses Admin, Petugas Gudang, serta Kasir.',
@@ -128,13 +148,41 @@
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return null;
       const parsed = JSON.parse(raw);
-      return parsed && Array.isArray(parsed.items) && Array.isArray(parsed.categories) && Array.isArray(parsed.units) && Array.isArray(parsed.suppliers) ? parsed : null;
+      return parsed && Array.isArray(parsed.items) && Array.isArray(parsed.categories) && Array.isArray(parsed.units) && Array.isArray(parsed.suppliers) && Array.isArray(parsed.customers) ? parsed : null;
     } catch { return null; }
   }
   function saveState(state) { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
   function init() {
     if (!getState()) saveState(clone(SEED));
     enrichExistingUsers();
+  }
+  async function readApiJson(response, context) {
+    const raw = await response.text();
+    try {
+      return JSON.parse(raw);
+    } catch (_) {
+      const detail = raw.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 220);
+      throw new Error(`${context}: server tidak mengirim JSON yang valid.${detail ? ` Respons server: ${detail}` : ''}`);
+    }
+  }
+  async function syncFromApi() {
+    if (!window.HIFIVE_API?.enabled) return;
+    const response = await fetch(`${window.HIFIVE_API.baseUrl}?action=master-data`, {credentials:'same-origin'});
+    const result = await readApiJson(response, 'Sinkronisasi data');
+    if (!response.ok || !result.success || !result.data) throw new Error(result.message || 'Gagal memuat ulang data dari database.');
+    saveState({items:result.data.items || [], categories:result.data.categories || [], units:result.data.units || [], suppliers:result.data.suppliers || [], customers:result.data.customers || []});
+    if (typeof writeUsers === 'function' && Array.isArray(result.data.users)) writeUsers(result.data.users);
+  }
+  async function persistToApi(key, mode, record) {
+    if (!window.HIFIVE_API?.enabled) return;
+    const response = await fetch(`${window.HIFIVE_API.baseUrl}?action=master-save`, {method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({key,mode,record})});
+    const result = await readApiJson(response, 'Penyimpanan data');
+    if (!response.ok || !result.success) throw new Error(result.message || 'Gagal menyimpan ke database.');
+    await syncFromApi();
+    // Perubahan pengguna tidak berkaitan dengan katalog POS. Muat ulang produk hanya
+    // ketika data barang/kategori berubah agar kegagalan endpoint produk tidak
+    // membuat penyimpanan pengguna terlihat gagal padahal INSERT sudah berhasil.
+    if (['barang','kategori'].includes(key)) await window.refreshInventoryFromApi?.();
   }
   function enrichExistingUsers() {
     if (typeof readUsers !== 'function' || typeof writeUsers !== 'function') return;
@@ -161,6 +209,7 @@
     if (key === 'kategori') return state.categories;
     if (key === 'satuan') return state.units;
     if (key === 'supplier') return state.suppliers;
+    if (key === 'pelanggan') return state.customers;
     if (key === 'pengguna') return typeof readUsers === 'function' ? readUsers() : [];
     return [];
   }
@@ -171,6 +220,7 @@
     if (key === 'kategori') state.categories = records;
     if (key === 'satuan') state.units = records;
     if (key === 'supplier') state.suppliers = records;
+    if (key === 'pelanggan') state.customers = records;
     saveState(state);
   }
   function stateRef() { return getState() || clone(SEED); }
@@ -190,11 +240,15 @@
     if (stock <= minimum) return 'Menipis';
     return 'Aman';
   }
-  function itemUnit(item, state) { return byId(state.units, item.unitId)?.symbol || '—'; }
+  function itemUnit(item, state) { return item.unitSymbol || byId(state.units, item.unitId)?.symbol || '—'; }
   function itemCategory(item, state) { return byId(state.categories, item.categoryId)?.name || '—'; }
   function itemSupplier(item, state) { return byId(state.suppliers, item.supplierId)?.name || '—'; }
   function users() { return typeof readUsers === 'function' ? readUsers() : []; }
-  function canManage() { return Boolean(currentUser && currentUser.role === 'admin'); }
+  function canManage(key = currentPageKey) {
+    if (!currentUser) return false;
+    if (currentUser.role === 'admin') return true;
+    return currentUser.role === 'gudang' && ['barang','kategori','supplier'].includes(key);
+  }
   function badgeFor(status) {
     const normalized = String(status || '').toLowerCase();
     let cls = 'w';
@@ -203,7 +257,7 @@
     return `<span class="bd ${cls}">${escape(status)}</span>`;
   }
   function actionButtons(record, key) {
-    if (!canManage()) return '<span class="crud-readonly">Lihat</span>';
+    if (!canManage(key)) return '<span class="crud-readonly">Lihat</span>';
     const editIcon = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg>';
     const deleteIcon = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/></svg>';
     const reset = key === 'pengguna' ? `<button type="button" class="action-btn" title="Reset password" data-crud-action="reset" data-id="${escape(record.id)}"><span class="crud-key-icon">↻</span></button>` : '';
@@ -223,6 +277,9 @@
     if (key === 'supplier') return state.suppliers.map(item => ({ id:item.id, search:[item.code,item.name,item.contact,item.phone,item.email,item.city].join(' '), status:item.status, record:item, cells:[
       `<strong class="code-text">${escape(item.code)}</strong>`, escape(item.name), `${escape(item.contact || '—')}<small class="cell-sub">${escape(item.phone || '')}</small>`, escape(item.email || '—'), escape(item.city || '—'), countItems(x => x.supplierId === item.id), badgeFor(item.status), actionButtons(item,key)
     ] }));
+    if (key === 'pelanggan') return state.customers.map(item => ({id:item.id,search:[item.code,item.name,item.phone,item.email,item.city].join(' '),status:item.status,record:item,cells:[
+      `<strong class="code-text">${escape(item.code)}</strong>`, escape(item.name), escape(item.phone || '—'), escape(item.email || '—'), escape(item.city || '—'), badgeFor(item.status), actionButtons(item,key)
+    ]}));
     if (key === 'pengguna') return users().map((item,index) => ({ id:item.id || item.username, search:[item.id,item.fullName,item.username,item.email,item.role].join(' '), status:item.status || 'Aktif', role:item.role, record:item, cells:[
       `<strong class="code-text">${escape(item.id || `USR-${String(index+1).padStart(3,'0')}`)}</strong>`, `<span class="user-name-cell">${escape(item.fullName || item.username)}<small class="cell-sub">@${escape(item.username)}</small></span>`, escape(item.email || '—'), badgeFor((({admin:'Admin',gudang:'Petugas Gudang',kasir:'Kasir'})[item.role] || item.role)), escape(item.lastActive ? new Intl.DateTimeFormat('id-ID',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}).format(new Date(item.lastActive)) : '—'), badgeFor(item.status || 'Aktif'), actionButtons(item,key)
     ] }));
@@ -249,6 +306,10 @@
       const linked = state.suppliers.filter(supplier => state.items.some(item => item.supplierId === supplier.id)).length;
       return [statCard('Total Supplier',String(state.suppliers.length),'Pemasok terdaftar','#F7C6D6','var(--pinkd)','truck','#BD6F8D'),statCard('Supplier Aktif',String(active),'Dapat melakukan transaksi','#CBEBE5','var(--deep)','truck','#459F96'),statCard('Pemasok Barang',String(linked),'Memasok produk terdaftar','#FFE2D0','#D9884A','box','#D9884A')].join('');
     }
+    if (key === 'pelanggan') {
+      const active = state.customers.filter(item => item.status === 'Aktif').length;
+      return [statCard('Total Pelanggan',String(state.customers.length),'Pelanggan terdaftar','#F7C6D6','var(--pinkd)','users','#BD6F8D'),statCard('Pelanggan Aktif',String(active),'Dapat bertransaksi','#CBEBE5','var(--deep)','user','#459F96'),statCard('Pelanggan Baru',String(state.customers.filter(item=>item.createdAt).length),'Tersimpan di sistem','#FFE2D0','#D9884A','user-plus','#D9884A')].join('');
+    }
     const list = users();
     const admin = list.filter(user => user.role === 'admin').length;
     const operational = list.filter(user => ['gudang','kasir'].includes(user.role)).length;
@@ -265,7 +326,7 @@
       : key === 'pengguna'
         ? '<select class="sel" id="crudRelationFilter" aria-label="Filter role"><option value="">Semua Role</option><option value="admin">Admin</option><option value="gudang">Petugas Gudang</option><option value="kasir">Kasir</option></select>'
         : '';
-    const add = canManage() ? `<button class="btn crud-add-btn" type="button" data-crud-action="add">+ ${escape(config.add)}</button>` : '<span class="crud-readonly-note">Mode lihat saja · perubahan data hanya dapat dilakukan Admin</span>';
+    const add = canManage(key) ? `<button class="btn crud-add-btn" type="button" data-crud-action="add">+ ${escape(config.add)}</button>` : '<span class="crud-readonly-note">Mode lihat saja · perubahan data tidak tersedia untuk role ini</span>';
     return `<div class="tb crud-toolbar"><div class="sr crud-search"><span data-i="search"></span><input id="crudSearch" type="search" placeholder="${escape(config.search)}" aria-label="Cari ${escape(config.title)}"></div>${relationFilter}<select class="sel" id="crudStatusFilter" aria-label="Filter status">${statusOptions(key)}</select>${add}</div>`;
   }
   function renderTableMount(key) {
@@ -336,7 +397,7 @@
     return `<div class="crud-field ${field.full?'full':''}"><label for="crudField_${field.name}">${escape(field.label)}${required?' <em>*</em>':''}</label>${control}</div>`;
   }
   function openForm(mode,id='') {
-    if (!canManage()) return showToast('Hanya Admin yang dapat mengubah master data.');
+    if (!canManage(currentPageKey)) return showToast('Role akun ini tidak memiliki izin mengubah data tersebut.');
     const key = currentPageKey;
     const config = CONFIG[key];
     if (!config) return;
@@ -387,7 +448,7 @@
     return true;
   }
   async function saveForm(key,mode,id) {
-    if (!canManage()) return setFormError('Akses ditolak. Hanya Admin yang dapat mengubah data.');
+    if (!canManage(currentPageKey)) return setFormError('Akses ditolak. Role akun ini tidak dapat mengubah data tersebut.');
     const form = $('recordForm');
     const values = Object.fromEntries(new FormData(form).entries());
     const list = getCollection(key);
@@ -402,7 +463,7 @@
       if (!uniqueCheck(list,'name',value('name'),currentId)) return setFormError('Nama barang sudah terdaftar.');
       const state = stateRef();
       if (!byId(state.categories,value('categoryId'))) return setFormError('Pilih kategori yang tersedia.');
-      if (!byId(state.units,value('unitId'))) return setFormError('Pilih satuan yang tersedia.');
+      if (!value('unitName') || !value('unitSymbol')) return setFormError('Nama dan simbol satuan wajib diisi.');
       if (!byId(state.suppliers,value('supplierId'))) return setFormError('Pilih supplier yang tersedia.');
       const purchasePrice = Number(value('purchasePrice'));
       const salePrice = Number(value('salePrice'));
@@ -410,25 +471,34 @@
       const minStock = Number(value('minStock'));
       if ([purchasePrice,salePrice,stock,minStock].some(number=>!Number.isFinite(number)||number<0)) return setFormError('Harga dan stok harus berupa angka nol atau lebih.');
       if (salePrice < purchasePrice) return setFormError('Harga jual sebaiknya tidak lebih kecil dari harga beli. Periksa kembali nilainya.');
-      const record = { id:existing?.id || newId('brg'), code:value('code'), name:value('name'), categoryId:value('categoryId'), unitId:value('unitId'), supplierId:value('supplierId'), purchasePrice, salePrice, stock, minStock, status:'Aktif', createdAt:existing?.createdAt || new Date().toISOString(), updatedAt:new Date().toISOString() };
-      saveCollectionRecord(key,record,mode);
+      const record = { id:existing?.id || newId('brg'), code:value('code'), name:value('name'), categoryId:value('categoryId'), unitName:value('unitName'), unitSymbol:value('unitSymbol'), supplierId:value('supplierId'), purchasePrice, salePrice, stock, minStock, status:'Aktif', createdAt:existing?.createdAt || new Date().toISOString(), updatedAt:new Date().toISOString() };
+      try { await persistToApi(key,mode,record); } catch (error) { return setFormError(error.message); }
+      if (!window.HIFIVE_API?.enabled) saveCollectionRecord(key,record,mode);
     } else if (key === 'kategori') {
       if (!uniqueCheck(list,'code',value('code'),currentId)) return setFormError('Kode kategori sudah digunakan.');
       if (!uniqueCheck(list,'name',value('name'),currentId)) return setFormError('Nama kategori sudah terdaftar.');
       const record = { id:existing?.id || newId('ktg'), code:value('code'), name:value('name'), description:value('description'), status:value('status') || 'Aktif', createdAt:existing?.createdAt || new Date().toISOString(), updatedAt:new Date().toISOString() };
-      saveCollectionRecord(key,record,mode);
+      try { await persistToApi(key,mode,record); } catch (error) { return setFormError(error.message); }
+      if (!window.HIFIVE_API?.enabled) saveCollectionRecord(key,record,mode);
     } else if (key === 'satuan') {
       if (!uniqueCheck(list,'code',value('code'),currentId)) return setFormError('Kode satuan sudah digunakan.');
       if (!uniqueCheck(list,'name',value('name'),currentId)) return setFormError('Nama satuan sudah terdaftar.');
       if (!uniqueCheck(list,'symbol',value('symbol'),currentId)) return setFormError('Simbol satuan sudah digunakan.');
       const record = { id:existing?.id || newId('st'), code:value('code'), name:value('name'), symbol:value('symbol'), description:value('description'), status:value('status') || 'Aktif', createdAt:existing?.createdAt || new Date().toISOString(), updatedAt:new Date().toISOString() };
-      saveCollectionRecord(key,record,mode);
+      try { await persistToApi(key,mode,record); } catch (error) { return setFormError(error.message); }
+      if (!window.HIFIVE_API?.enabled) saveCollectionRecord(key,record,mode);
     } else if (key === 'supplier') {
       if (!uniqueCheck(list,'code',value('code'),currentId)) return setFormError('Kode supplier sudah digunakan.');
       if (!uniqueCheck(list,'name',value('name'),currentId)) return setFormError('Nama supplier sudah terdaftar.');
       if (value('email') && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value('email'))) return setFormError('Format email supplier belum benar.');
       const record = { id:existing?.id || newId('sup'), code:value('code'), name:value('name'), contact:value('contact'), phone:value('phone'), email:value('email'), city:value('city'), address:value('address'), status:value('status') || 'Aktif', createdAt:existing?.createdAt || new Date().toISOString(), updatedAt:new Date().toISOString() };
-      saveCollectionRecord(key,record,mode);
+      try { await persistToApi(key,mode,record); } catch (error) { return setFormError(error.message); }
+      if (!window.HIFIVE_API?.enabled) saveCollectionRecord(key,record,mode);
+    } else if (key === 'pelanggan') {
+      if (!uniqueCheck(list,'code',value('code'),currentId)) return setFormError('Kode pelanggan sudah digunakan.');
+      const record = {id:existing?.id || newId('plg'),code:value('code'),name:value('name'),phone:value('phone'),email:value('email'),city:value('city'),address:value('address'),status:value('status') || 'Aktif'};
+      try { await persistToApi(key,mode,record); } catch(error) { return setFormError(error.message); }
+      if (!window.HIFIVE_API?.enabled) saveCollectionRecord(key,record,mode);
     } else if (key === 'pengguna') {
       const username = value('username');
       if (username.length < 3 || !/^[a-zA-Z0-9._-]+$/.test(username)) return setFormError('Username minimal 3 karakter dan hanya boleh berisi huruf, angka, titik, garis bawah, atau tanda hubung.');
@@ -447,8 +517,10 @@
         updated.salt = salt;
         updated.passwordHash = await hashPassword(value('password'),salt);
       }
+      const apiRecord = {...updated, password: mode === 'create' ? value('password') : value('password')};
+      try { await persistToApi(key,mode,apiRecord); } catch (error) { return setFormError(error.message); }
       const updatedUsers = mode === 'edit' ? list.map(user => (user.id === id || user.username === id) ? updated : user) : [...list,updated];
-      setCollection(key,updatedUsers);
+      if (!window.HIFIVE_API?.enabled) setCollection(key,updatedUsers);
       if (currentUser && currentUser.username === updated.username) {
         currentUser = { username:updated.username, role:updated.role };
         updateProfileUI();
@@ -479,8 +551,8 @@
     }
     return '';
   }
-  function deleteRecord(key,id) {
-    if (!canManage()) return showToast('Hanya Admin yang dapat menghapus data.');
+  async function deleteRecord(key,id) {
+    if (!canManage(currentPageKey)) return showToast('Role akun ini tidak dapat menghapus data tersebut.');
     const list = getCollection(key);
     const record = list.find(item => item.id === id || item.username === id);
     if (!record) return showToast('Data tidak ditemukan.');
@@ -493,18 +565,24 @@
     }
     const label = record.name || record.fullName || record.username || record.code;
     if (!window.confirm(`Hapus data "${label}"? Tindakan ini tidak dapat dibatalkan.`)) return;
+    if (window.HIFIVE_API?.enabled) {
+      try { const response=await fetch(`${window.HIFIVE_API.baseUrl}?action=master-delete`,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({key,dbId:record.dbId || Number(String(record.id).replace(/^[a-zA-Z-]+/,''))})}); const result=await response.json(); if(!response.ok || !result.success) throw new Error(result.message || 'Gagal menghapus data.'); } catch(error) { showToast(error.message); return; }
+    }
     setCollection(key,list.filter(item => item.id !== id && item.username !== id));
     renderRoute();
     showToast('Data berhasil dihapus.');
   }
   async function resetPassword(id) {
-    if (!canManage()) return showToast('Hanya Admin yang dapat mereset password.');
+    if (!currentUser || currentUser.role !== 'admin') return showToast('Hanya Admin yang dapat mereset password.');
     const list = users();
     const record = list.find(item => item.id === id || item.username === id);
     if (!record) return showToast('Pengguna tidak ditemukan.');
     const password = window.prompt(`Masukkan password baru untuk ${record.username} (minimal 6 karakter):`);
     if (password === null) return;
     if (password.length < 6) return showToast('Password minimal 6 karakter.');
+    if (window.HIFIVE_API?.enabled) {
+      try { const response=await fetch(`${window.HIFIVE_API.baseUrl}?action=password-reset`,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({dbId:record.dbId || Number(String(record.id).replace(/^[a-zA-Z-]+/,'')),password})}); const result=await response.json(); if(!response.ok || !result.success) throw new Error(result.message || 'Reset password gagal.'); showToast(`Password ${record.username} berhasil diubah.`); return; } catch(error) { showToast(error.message); return; }
+    }
     const salt = makeSalt();
     record.salt = salt;
     record.passwordHash = await hashPassword(password,salt);

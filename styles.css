@@ -376,3 +376,69 @@ header{height:76px;padding:0 30px;gap:18px;position:relative}
 .crud-pg{margin-top:16px}
 @media(max-width:900px){.crud-toolbar .btn{margin-left:0}.crud-search{max-width:none;flex-basis:100%}.crud-toolbar .sel{flex:1;min-width:130px}}
 @media(max-width:640px){.crud-fields,.crud-section-grid{grid-template-columns:1fr}.crud-form-section,.crud-field.full,.crud-form-error,.crud-password-note{grid-column:1/-1}.crud-modal{padding:17px}.crud-toolbar .sel{width:100%}.crud-readonly-note{margin-left:0}}
+
+
+/* Dashboard report integration and user-selectable dark mode */
+.dashboard-monthly-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0 8px}
+.dashboard-monthly-metrics>div{background:var(--canvas);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.dashboard-monthly-metrics small{display:block;color:var(--muted);font-size:10px;margin-bottom:6px}
+.dashboard-monthly-metrics strong{font-size:20px;color:var(--ink)}
+.dashboard-sales-chart{min-height:170px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.dashboard-sales-chart svg{width:100%;height:auto;max-height:180px}
+.dashboard-stock-summary .li{align-items:center}
+.dashboard-stock-summary .li div{display:flex;flex-direction:column;gap:4px}
+.dashboard-report .bd{font-size:9px}
+.preferences-card{max-width:760px}
+.preference-control{display:flex;align-items:center;justify-content:space-between;gap:18px;border-top:1px solid var(--line);padding:18px 0 4px;margin-top:8px}
+.preference-copy{display:flex;flex-direction:column;gap:5px}
+.preference-copy b{font-size:12px}
+.preference-copy span{color:var(--deep);font-size:11px;font-weight:600}
+.preference-copy small{color:var(--muted);font-size:10px}
+.switch-control{position:relative;display:inline-flex;align-items:center;margin:0;cursor:pointer;flex:none}
+.switch-control input{position:absolute;opacity:0;width:1px;height:1px}
+.switch-track{width:48px;height:27px;border-radius:99px;background:#D8CBD2;display:block;position:relative;transition:background .2s}
+.switch-track:after{content:"";position:absolute;width:21px;height:21px;left:3px;top:3px;border-radius:50%;background:#fff;box-shadow:0 1px 4px #0002;transition:transform .2s}
+.switch-control input:checked+.switch-track{background:var(--toscad)}
+.switch-control input:checked+.switch-track:after{transform:translateX(21px)}
+.switch-control input:focus-visible+.switch-track{outline:2px solid var(--pinkd);outline-offset:3px}
+html[data-theme="dark"]{color-scheme:dark;--canvas:#17151A;--ink:#F4ECF0;--muted:#B8AAB3;--line:#3B3039;--deep:#173F3B;--pink-soft:#4A303C;--mint-soft:#203D39;--orange-soft:#493629}
+html[data-theme="dark"] body,html[data-theme="dark"] main,html[data-theme="dark"] #view{background:var(--canvas);color:var(--ink)}
+html[data-theme="dark"] header,html[data-theme="dark"] .card,html[data-theme="dark"] .in,html[data-theme="dark"] .sel,html[data-theme="dark"] .crud-input,html[data-theme="dark"] .crud-field select.in,html[data-theme="dark"] .crud-field textarea.in,html[data-theme="dark"] .page-btn{background:#241F26;color:var(--ink);border-color:var(--line)}
+html[data-theme="dark"] .banner{background:#3A2832;color:#FFF2F6}
+html[data-theme="dark"] .banner:after{background:#29534E;opacity:.65}
+html[data-theme="dark"] .demo,html[data-theme="dark"] .dashboard-monthly-metrics>div,html[data-theme="dark"] th{background:#2B242D;color:var(--muted);border-color:var(--line)}
+html[data-theme="dark"] td{color:#C8BAC3;border-color:var(--line)}
+html[data-theme="dark"] td:first-child{color:var(--ink)}
+html[data-theme="dark"] .btn.secondary{background:#302832;color:var(--ink);border-color:var(--line)}
+html[data-theme="dark"] .preference-copy span{color:#8ED6CA}
+html[data-theme="dark"] .crud-modal,html[data-theme="dark"] .crud-form-section{background:#241F26;color:var(--ink);border-color:var(--line)}
+html[data-theme="dark"] .crud-form-error{background:#472A35;color:#FFDDE6;border-color:#754353}
+html[data-theme="dark"] .crud-password-note{background:#302832;color:var(--muted)}
+@media(max-width:640px){.dashboard-monthly-metrics{grid-template-columns:1fr 1fr}.dashboard-monthly-metrics strong{font-size:16px}.preference-control{align-items:flex-start}}
+
+
+/* Integrated Persediaan workspace */
+.inventory-workspace{margin-top:16px}
+.inventory-tabs{display:flex;gap:8px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:18px}
+.inventory-tab{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:var(--surface, #fff);color:var(--muted);font:inherit;font-size:11px;font-weight:700;cursor:pointer}
+.inventory-tab .i{width:16px;height:16px}
+.inventory-tab.active{background:#e9f6f3;border-color:#b8e0d8;color:#287e74}
+.inventory-panel[hidden]{display:none!important}
+.inventory-panel .hd{align-items:flex-start;margin-bottom:12px}
+.inventory-panel .hd h4{margin:0 0 5px}
+.inventory-toolbar{margin-top:14px;align-items:center}
+.inventory-toolbar .sr{max-width:360px}
+.inventory-footnote{font-size:10px;color:var(--muted);margin:12px 0 0}
+.inventory-form{max-width:780px;padding:8px 0 4px}
+.inventory-form-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px 16px}
+.inventory-field{display:flex;flex-direction:column;min-width:0}
+.inventory-field label{font-size:11px;font-weight:700;margin:8px 0}
+.inventory-field .in{width:100%;margin:0 0 12px;min-height:42px;font-size:11px}
+.inventory-hint{border-radius:10px;background:#f2f8f7;color:#397d74;padding:11px 13px;font-size:10px;margin:4px 0 14px}
+.inventory-form-actions{display:flex;justify-content:flex-end;gap:8px}
+.inventory-form-actions .btn{min-height:38px}
+.inventory-form-actions .btn:disabled{opacity:.6;cursor:wait}
+html[data-theme="dark"] .inventory-tab{background:#241F26;color:var(--muted);border-color:var(--line)}
+html[data-theme="dark"] .inventory-tab.active{background:#23413d;border-color:#376d65;color:#b5e8df}
+html[data-theme="dark"] .inventory-hint{background:#203632;color:#b5e8df}
+@media(max-width:720px){.inventory-form-grid{grid-template-columns:1fr}.inventory-toolbar .sr{max-width:none;width:100%}.inventory-tabs{gap:6px}.inventory-tab{flex:1;justify-content:center;padding:10px 8px;font-size:10px}.inventory-panel .hd{flex-direction:column;gap:10px}.inventory-panel .hd .btn{align-self:flex-start}}

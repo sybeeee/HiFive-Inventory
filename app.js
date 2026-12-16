@@ -1,6 +1,5 @@
-/* HiFive Inventory — frontend demo
-   UI is built to follow the supplied HiFive Figma screens and custom SVG navigation icons.
-   Authentication and records use browser storage for prototype/testing only. */
+/* HiFive Inventory — frontend untuk sistem manajemen dan transaksi minimarket.
+   Autentikasi, master data, dan transaksi menggunakan PHP/MySQL saat dijalankan melalui XAMPP. */
 
 const $ = (id) => document.getElementById(id);
 const escapeHTML = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
@@ -46,16 +45,23 @@ function fillIcons(root = document) {
 }
 
 const MENU = [
-  {group:'OVERVIEW',items:[['Dashboard','Dashboard']]},
-  {group:'KONTAK',items:[['Pelanggan','Pelanggan'],['Supplier','Supplier']]},
-  {group:'INVENTORY',items:[['Barang','Barang'],['Grup Barang','Grup Barang'],['Barang Komposit','Barang Komposit'],['Kategori','Kategori'],['Satuan','Satuan'],['Daftar Harga','Daftar Harga'],['Gudang','Gudang'],['Barang Masuk','Barang Masuk'],['Penyesuaian Stok','Penyesuaian Stok'],['Riwayat Stok','Riwayat Stok']]},
-  {group:'PENJUALAN',items:[['Kasir','Kasir'],['Pesanan Penjualan','Pesanan Penjualan'],['Picking List','Picking List'],['Paket & Pengiriman','Paket & Pengiriman'],['Invoice','Invoice'],['Pembayaran Diterima','Pembayaran Diterima'],['Retur Penjualan','Retur Penjualan'],['Nota Kredit','Nota Kredit']]},
-  {group:'PEMBELIAN',items:[['Pengeluaran','Pengeluaran'],['Pesanan Pembelian','Pesanan Pembelian'],['Penerimaan Barang','Penerimaan Barang'],['Tagihan Supplier','Tagihan Supplier'],['Pembayaran Supplier','Pembayaran Supplier'],['Kredit Supplier','Kredit Supplier'],['Retur Pembelian','Retur Pembelian']]},
-  {group:'ANALISIS',items:[['Laporan','Laporan']]},
-  {group:'INTEGRASI',items:[['Integrasi','Integrasi']]},
-  {group:'PREFERENSI',items:[['Pengguna','Pengguna'],['Pengaturan','Pengaturan']]}
+  {group:'OVERVIEW',items:[['Dashboard','Dashboard',['admin','gudang','kasir']]]},
+  {group:'MASTER DATA',items:[
+    ['Barang','Barang',['admin','gudang']],
+    ['Kategori','Kategori',['admin','gudang']],
+    ['Supplier','Supplier',['admin','gudang']],
+    ['Pelanggan','Pelanggan',['admin']]
+  ]},
+  {group:'OPERASIONAL',items:[
+    ['Kasir','Kasir',['admin','kasir']],
+    ['Persediaan','Gudang',['admin','gudang']]
+  ]},
+  {group:'PREFERENSI',items:[
+    ['Pengguna','Pengguna',['admin']],
+    ['Pengaturan','Pengaturan',['admin','gudang','kasir']]
+  ]}
 ];
-const MENU_TITLES = new Map(MENU.flatMap(group => group.items.map(([label]) => [slug(label),label])));
+const MENU_TITLES = new Map();
 const NAV_ASSET = Object.fromEntries(MENU.flatMap(group => group.items.map(([label,iconName]) => [label,iconName])));
 const ASSET_PATH = (filename) => `assets/nav-icons/${encodeURIComponent(filename)}.svg`;
 const ROLE_LABEL = {admin:'Admin',gudang:'Gudang',kasir:'Kasir'};
@@ -68,17 +74,27 @@ const MASCOTS = {
 };
 
 const nav = $('nav');
-nav.innerHTML = MENU.map((group, index) => `
-  <section class="g" data-group="${index}" data-group-name="${escapeHTML(group.group)}">
-    <button class="gh" type="button" aria-expanded="false"><span>${escapeHTML(group.group)}</span>${icon('chev')}</button>
-    <div class="gb"><div>
-      ${group.items.map(([label, iconName]) => `
-        <a class="nv" href="#${slug(label)}" data-label="${escapeHTML(label)}" title="${escapeHTML(label)}">
-          <span class="nav-icon"><img src="${ASSET_PATH(iconName)}" alt="" width="14" height="14"></span>
-          <span class="nav-label">${escapeHTML(label)}</span>
-        </a>`).join('')}
-    </div></div>
-  </section>`).join('');
+function renderNavigationForRole(role = currentUser?.role) {
+  if (nav.dataset.role === String(role) && nav.childElementCount) return;
+  nav.dataset.role = String(role || '');
+  MENU_TITLES.clear();
+  const visibleGroups = MENU.map(group => ({
+    group: group.group,
+    items: group.items.filter(([, , roles]) => roles.includes(role))
+  })).filter(group => group.items.length);
+  visibleGroups.forEach(group => group.items.forEach(([label]) => MENU_TITLES.set(slug(label), label)));
+  nav.innerHTML = visibleGroups.map((group, index) => `
+    <section class="g" data-group="${index}" data-group-name="${escapeHTML(group.group)}">
+      <button class="gh" type="button" aria-expanded="false"><span>${escapeHTML(group.group)}</span>${icon('chev')}</button>
+      <div class="gb"><div>
+        ${group.items.map(([label, iconName]) => `
+          <a class="nv" href="#${slug(label)}" data-label="${escapeHTML(label)}" title="${escapeHTML(label)}">
+            <span class="nav-icon"><img src="${ASSET_PATH(iconName)}" alt="" width="14" height="14"></span>
+            <span class="nav-label">${escapeHTML(label)}</span>
+          </a>`).join('')}
+      </div></div>
+    </section>`).join('');
+}
 
 nav.addEventListener('click', (event) => {
   const groupButton = event.target.closest('.gh');
@@ -92,12 +108,9 @@ nav.addEventListener('click', (event) => {
 });
 
 const ROLE_EXPANDED_GROUPS = {
-  // Admin hanya membuka ringkasan dan preferensi agar sidebar tidak terlalu padat.
-  admin: ['OVERVIEW', 'PREFERENSI'],
-  // Gudang berfokus pada kontak pemasok, inventory, dan penerimaan/pembelian.
-  gudang: ['OVERVIEW', 'KONTAK', 'INVENTORY', 'PEMBELIAN'],
-  // Kasir berfokus pada pelanggan dan aktivitas penjualan.
-  kasir: ['OVERVIEW', 'KONTAK', 'PENJUALAN']
+  admin: ['OVERVIEW', 'MASTER DATA', 'OPERASIONAL', 'PREFERENSI'],
+  gudang: ['OVERVIEW', 'MASTER DATA', 'OPERASIONAL', 'PREFERENSI'],
+  kasir: ['OVERVIEW', 'OPERASIONAL', 'PREFERENSI']
 };
 function applyRoleMenuDefaults() {
   const expanded = new Set(ROLE_EXPANDED_GROUPS[currentUser?.role] || ['OVERVIEW']);
@@ -225,6 +238,8 @@ function showLoginPanel(which) {
 function loginIntoApp(user, remember = false) {
   currentUser = {username:user.username,role:user.role};
   saveSession(user, remember);
+  renderNavigationForRole(currentUser.role);
+  applyTheme(readSavedTheme());
   updateProfileUI();
   applyRoleMenuDefaults();
   loadNotificationReadState();
@@ -244,11 +259,21 @@ $('loginForm').addEventListener('submit', async (event) => {
   const username = $('loginUsername').value.trim();
   const password = $('loginPassword').value;
   if (!username || !password) return setAuthError('loginError','Username dan password wajib diisi.');
-  const user = readUsers().find(item => item.username.toLowerCase() === username.toLowerCase());
-  if (!user) return setAuthError('loginError','Akun tidak ditemukan. Periksa username atau buat akun baru.');
-  if (user.status && user.status !== 'Aktif') return setAuthError('loginError','Akun ini sedang Nonaktif. Hubungi Administrator.');
-  const passwordHash = await hashPassword(password,user.salt);
-  if (passwordHash !== user.passwordHash) return setAuthError('loginError','Password belum sesuai. Silakan coba lagi.');
+  let user = readUsers().find(item => item.username.toLowerCase() === username.toLowerCase());
+  if (window.HIFIVE_API?.enabled) {
+    try {
+      const response = await fetch(`${window.HIFIVE_API.baseUrl}?action=login`, {method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({username,password})});
+      const result = await response.json();
+      if (!response.ok || !result.success) return setAuthError('loginError',result.message || 'Login server gagal.');
+      user = result.user;
+      try { await window.HiFiveCRUD?.syncFromApi(); await refreshInventoryFromApi(); } catch (syncError) { console.warn('Sinkronisasi data belum selesai:', syncError); }
+    } catch (_) { return setAuthError('loginError','Server HiFive belum aktif. Jalankan Apache dan MySQL melalui XAMPP.'); }
+  } else {
+    if (!user) return setAuthError('loginError','Akun tidak ditemukan. Periksa username atau buat akun baru.');
+    if (user.status && user.status !== 'Aktif') return setAuthError('loginError','Akun ini sedang Nonaktif. Hubungi Administrator.');
+    const passwordHash = await hashPassword(password,user.salt);
+    if (passwordHash !== user.passwordHash) return setAuthError('loginError','Password belum sesuai. Silakan coba lagi.');
+  }
   loginIntoApp(user, $('rememberMe').checked);
 });
 $('registerForm').addEventListener('submit', async (event) => {
@@ -265,6 +290,14 @@ $('registerForm').addEventListener('submit', async (event) => {
   if (password !== confirm) return setAuthError('registerError','Konfirmasi password belum sama.');
   const users = readUsers();
   if (users.some(user => user.username.toLowerCase() === username.toLowerCase())) return setAuthError('registerError','Username sudah digunakan. Coba username lain.');
+  if (window.HIFIVE_API?.enabled) {
+    try {
+      const response = await fetch(`${window.HIFIVE_API.baseUrl}?action=register`, {method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({username,password,role})});
+      const result = await response.json();
+      if (!response.ok || !result.success) return setAuthError('registerError',result.message || 'Pendaftaran akun gagal.');
+      await window.HiFiveCRUD?.syncFromApi();
+    } catch (_) { return setAuthError('registerError','Server HiFive belum aktif. Jalankan Apache dan MySQL melalui XAMPP.'); }
+  }
   const salt = makeSalt();
   const user = {username,role,salt,passwordHash:await hashPassword(password,salt),createdAt:new Date().toISOString()};
   users.push(user);
@@ -284,7 +317,7 @@ function navIcon(label) {
   return `<span class="nav-icon"><img src="${ASSET_PATH(filename)}" alt="" width="14" height="14"></span>`;
 }
 function pageMascot(key) {
-  if (key === 'gudang' || key === 'barang-masuk' || key === 'penerimaan-barang') return MASCOTS.gudang;
+  if (key === 'gudang' || key === 'persediaan' || key === 'barang-masuk' || key === 'penerimaan-barang') return MASCOTS.gudang;
   if (key === 'kasir' || key.includes('penjualan')) return MASCOTS.kasir;
   if (key === 'dashboard') return MASCOTS.dashboard;
   return MASCOTS.default;
@@ -351,54 +384,114 @@ function getPageData(key, title) {
 
 function dashboard() {
   const username = escapeHTML(currentUser?.username || 'User');
-  const stats = [
-    statCard('Total Barang','1.250','↑ 12% dibanding bulan lalu','#F7C6D6','var(--pinkd)','package','#BD6F8D'),
-    statCard('Kategori','12','↑ 0% dari bulan lalu','#CBEBE5','var(--deep)','tag','#459F96'),
-    statCard('Supplier','20','↑ 5% dibanding bulan lalu','#FFE2D0','#D9884A','truck','#D9884A'),
-    statCard('Stok Menipis','45','↑ 8% perlu diperiksa','#EBD3EA','#8D5E93','box','#8D5E93')
-  ].join('');
-  const values = [[52,38],[68,48],[75,40],[100,55],[78,38],[60,44],[85,50]];
-  const labels = ['16 Apr','17 Apr','18 Apr','19 Apr','20 Apr','21 Apr','22 Apr'];
-  const bars = values.map((value,index) => {
-    const x = 40 + index * 100;
-    return `<rect x="${x}" y="${160-value[0]*1.4}" width="16" height="${value[0]*1.4}" rx="8" fill="#79C9BF"/><rect x="${x+22}" y="${160-value[1]*1.4}" width="16" height="${value[1]*1.4}" rx="8" fill="#D88FA8"/><text x="${x+19}" y="185" font-size="9" text-anchor="middle" fill="#817580">${labels[index]}</text>`;
-  }).join('');
-  const alerts = [
-    ['box','Stok Mi Instan Goreng','tersisa 5 pcs saja','2 jam lalu','#FCE4EA','var(--pinkd)'],
-    ['inbox','Barang baru dari supplier','telah masuk sebanyak 100 pcs','3 jam lalu','#DDF3EE','var(--deep)'],
-    ['cash','Transaksi penjualan hari ini','mencapai 250 transaksi','5 jam lalu','#FFE8D6','#D9884A']
-  ];
-  const activity = [
-    ['Barang masuk','Aqua 600 ml · +100 pcs','2 jam lalu','#79C9BF'],
-    ['Penjualan','Transaksi POS-2026-001','3 jam lalu','#D88FA8'],
-    ['Barang keluar','Indomie Goreng · −50 pcs','4 jam lalu','#C98B5B']
-  ];
-  const lowStock = {c:['KODE','NAMA BARANG','STOK TERSISA','STATUS','AKSI'],r:[['BRG-001','Indomie Goreng','5 pcs','Menipis','•••'],['BRG-045','Aqua 600 ml','8 botol','Menipis','•••'],['BRG-078','Telur Ayam','10 kg','Menipis','•••'],['BRG-102','Roti Tawar','12 pcs','Menipis','•••']]};
-  const lowRows = lowStock.r.map(row => `<tr><td>${row[0]}</td><td>${row[1]}</td><td>${row[2]}</td><td>${badge(row[3])}</td><td><button class="action-btn" title="Lihat detail">${icon('dots')}</button></td></tr>`).join('');
-  const cartIllustration = `<svg class="banner-cart" viewBox="0 0 190 115" fill="none" aria-hidden="true"><path d="M18 21h17l15 58h93l17-43H45" stroke="#1B6B63" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M57 42h27v31H57z" fill="#79C9BF"/><path d="M88 32h27v41H88z" fill="#D88FA8"/><path d="M119 25h26v48h-26z" fill="#F7C99F"/><path d="M52 85h91" stroke="#1B6B63" stroke-width="4" stroke-linecap="round"/><circle cx="68" cy="98" r="9" fill="#1B6B63"/><circle cx="135" cy="98" r="9" fill="#1B6B63"/><path d="M154 18l5-9 5 9 9 5-9 5-5 9-5-9-9-5z" fill="#D88FA8"/><circle cx="35" cy="8" r="4" fill="#79C9BF"/></svg>`;
+  const metric = (id,label,note,bg,color,iconName,lineColor) => `
+    <div class="card st"><div class="r"><div class="ic" style="background:${bg};color:${color}">${icon(iconName)}</div><div><small>${escapeHTML(label)}</small><strong id="${id}">Memuat...</strong></div></div><div class="f"><span>${escapeHTML(note)}</span>${spark(lineColor)}</div></div>`;
   return `
     <div class="banner">
       <img src="${MASCOTS.dashboard}" alt="Maskot HiFive sedang menyapa">
-      <div><h3>Halo, ${username}!</h3><p>Selamat datang di HiFive Inventory. Berikut ringkasan aktivitas inventori hari ini.</p></div>
-      <span class="tag">MANAGE STOCK. MOVE SMART.</span>${cartIllustration}
+      <div><h3>Halo, ${username}!</h3><p>Berikut ringkasan aktivitas dan performa minimarket hari ini.</p></div>
+      <span class="tag">MANAGE STOCK. MOVE SMART.</span>
     </div>
-    <div class="stats">${stats}</div>
-    <div class="row">
-      <div class="card pn">
-        <div class="hd"><h4>${icon('package')}Pergerakan Stok</h4><select class="sel" aria-label="Periode grafik"><option>7 Hari Terakhir</option><option>30 Hari Terakhir</option><option>12 Bulan</option></select></div>
-        <p class="s">Barang masuk dan barang keluar selama 7 hari terakhir</p>
-        <div class="leg"><span><i style="background:#459F96"></i>Barang Masuk</span><span><i style="background:#D88FA8"></i>Barang Keluar</span></div>
-        <svg viewBox="0 0 740 195" style="width:100%" role="img" aria-label="Grafik barang masuk dan keluar"><g stroke="#F0DFE7"><path d="M20 20H720M20 66H720M20 112H720M20 160H720"/></g>${bars}</svg>
-      </div>
-      <div class="card pn">
-        <div class="hd"><h4>${icon('bell')}Notifikasi Penting</h4><a href="#riwayat-stok">Lihat Semua →</a></div>
-        ${alerts.map(item => `<div class="li"><div class="ic" style="width:32px;height:32px;background:${item[4]};color:${item[5]}">${icon(item[0])}</div><div><b>${item[1]}</b><span>${item[2]}</span></div><em>${item[3]}</em></div>`).join('')}
-      </div>
+    <div class="stats dashboard-stats">
+      ${metric('metricSalesToday','Penjualan Hari Ini','Total transaksi selesai','#F7C6D6','var(--pinkd)','cash','#BD6F8D')}
+      ${metric('metricTransactionsToday','Transaksi Hari Ini','Jumlah transaksi','#CBEBE5','var(--deep)','clip','#459F96')}
+      ${metric('metricProducts','Produk Aktif','Barang terdaftar','#FFE2D0','#D9884A','package','#D9884A')}
+      ${metric('metricLowStock','Stok Menipis','Perlu segera diperiksa','#EBD3EA','#8D5E93','box','#8D5E93')}
     </div>
     <div class="row">
-      <div class="card pn"><div class="hd"><h4>${icon('package')}Stok Menipis</h4><a href="#barang">Lihat Semua →</a></div><div class="ovf"><table><thead><tr>${lowStock.c.map(header=>`<th>${header}</th>`).join('')}</tr></thead><tbody>${lowRows}</tbody></table></div></div>
-      <div class="card pn"><div class="hd"><h4>${icon('hist')}Aktivitas Terbaru</h4><a href="#riwayat-stok">Lihat Semua →</a></div>${activity.map(item=>`<div class="li"><span class="dot" style="background:${item[3]}"></span><div><b>${item[0]}</b><span>${item[1]}</span></div><em>${item[2]}</em></div>`).join('')}</div>
+      <section class="card pn dashboard-report">
+        <div class="hd"><h4>${icon('chart')}Ringkasan Penjualan</h4><span class="bd">Bulan ini</span></div>
+        <div class="dashboard-monthly-metrics">
+          <div><small>Total Penjualan</small><strong id="metricSalesMonth">Memuat...</strong></div>
+          <div><small>Jumlah Transaksi</small><strong id="metricTransactionsMonth">Memuat...</strong></div>
+        </div>
+        <p class="s">Grafik penjualan tujuh hari terakhir</p>
+        <div id="dashboardSalesChart" class="dashboard-sales-chart"><span class="s">Memuat data grafik...</span></div>
+      </section>
+      <section class="card pn">
+        <div class="hd"><h4>${icon('bell')}Ringkasan Stok</h4><span class="bd" id="metricStockMonth">Memuat...</span></div>
+        <p class="s">Pergerakan stok bulan ini</p>
+        <div class="dashboard-stock-summary">
+          <div class="li"><span class="dot" style="background:#459F96"></span><div><b>Barang Masuk</b><span id="metricStockIn">Memuat...</span></div></div>
+          <div class="li"><span class="dot" style="background:#D88FA8"></span><div><b>Barang Keluar</b><span id="metricStockOut">Memuat...</span></div></div>
+        </div>
+      </section>
+    </div>
+    <div class="row">
+      <section class="card pn">
+        <div class="hd"><h4>${icon('package')}Daftar Stok Menipis</h4><span class="s" id="lowStockCountLabel">Memuat...</span></div>
+        <div class="ovf"><table><thead><tr><th>KODE</th><th>NAMA BARANG</th><th>STOK</th><th>BATAS MINIMUM</th></tr></thead><tbody id="dashboardLowStock"><tr><td colspan="4">Memuat data stok...</td></tr></tbody></table></div>
+      </section>
+      <section class="card pn">
+        <div class="hd"><h4>${icon('hist')}Transaksi Terbaru</h4><span class="s">5 transaksi terakhir</span></div>
+        <div id="dashboardRecentSales"><p class="s">Memuat transaksi...</p></div>
+      </section>
     </div>`;
+}
+
+function formatNumber(value) {
+  return Number(value || 0).toLocaleString('id-ID', {maximumFractionDigits:2});
+}
+function renderDashboardChart(rows) {
+  const mount = $('dashboardSalesChart');
+  if (!mount) return;
+  if (!Array.isArray(rows) || rows.length === 0) {
+    mount.innerHTML = '<p class="s">Belum ada data penjualan pada tujuh hari terakhir.</p>';
+    return;
+  }
+  const values = rows.map(row => Number(row.total || 0));
+  const max = Math.max(1, ...values);
+  const width = 620, height = 170, left = 14, bottom = 132, usable = 560;
+  const step = usable / Math.max(1, rows.length);
+  const bars = rows.map((row,index) => {
+    const value = Number(row.total || 0);
+    const barHeight = Math.max(value > 0 ? 3 : 0, (value/max)*92);
+    const x = left + index*step + step*0.24;
+    const y = bottom - barHeight;
+    const date = new Date(`${row.date}T00:00:00`);
+    const label = new Intl.DateTimeFormat('id-ID',{day:'2-digit',month:'short'}).format(date);
+    return `<rect x="${x}" y="${y}" width="${step*0.52}" height="${barHeight}" rx="5" fill="#79C9BF"><title>${label}: ${rupiah(value)}</title></rect><text x="${x+step*0.26}" y="153" text-anchor="middle" font-size="10" fill="var(--muted)">${label}</text>`;
+  }).join('');
+  mount.innerHTML = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Grafik penjualan tujuh hari terakhir"><path d="M10 40H610M10 86H610M10 132H610" stroke="var(--line)" stroke-dasharray="3 4"/>${bars}</svg>`;
+}
+async function loadDashboardSummary() {
+  if (!window.HIFIVE_API?.enabled) {
+    const ids = ['metricSalesToday','metricTransactionsToday','metricProducts','metricLowStock','metricSalesMonth','metricTransactionsMonth','metricStockIn','metricStockOut','metricStockMonth','lowStockCountLabel'];
+    ids.forEach(id => { const node=$(id); if(node) node.textContent='Data tersedia setelah database terhubung'; });
+    return;
+  }
+  try {
+    const response = await fetch(`${window.HIFIVE_API.baseUrl}?action=dashboard-summary`, {credentials:'same-origin'});
+    const result = await response.json();
+    if (!response.ok || !result.success) throw new Error(result.message || 'Ringkasan dashboard gagal dimuat.');
+    const data = result.data || {};
+    const stats = data.stats || {};
+    const setText = (id,value) => { const node=$(id); if(node) node.textContent=value; };
+    setText('metricSalesToday',rupiah(stats.sales_today));
+    setText('metricTransactionsToday',formatNumber(stats.transactions_today));
+    setText('metricProducts',formatNumber(stats.products_active));
+    setText('metricLowStock',formatNumber(stats.low_stock_count));
+    setText('metricSalesMonth',rupiah(stats.sales_month));
+    setText('metricTransactionsMonth',formatNumber(stats.transactions_month));
+    setText('metricStockIn',`${formatNumber(stats.stock_in_month)} unit`);
+    setText('metricStockOut',`${formatNumber(stats.stock_out_month)} unit`);
+    setText('metricStockMonth','Bulan ini');
+    setText('lowStockCountLabel',`${formatNumber(stats.low_stock_count)} produk perlu dicek`);
+    renderDashboardChart(data.daily_sales || []);
+    const lowStock = $('dashboardLowStock');
+    if (lowStock) {
+      const rows = data.low_stock || [];
+      lowStock.innerHTML = rows.length ? rows.map(item => `<tr><td>${escapeHTML(item.sku)}</td><td>${escapeHTML(item.product_name)}</td><td>${formatNumber(item.stock_quantity)} ${escapeHTML(item.unit_symbol)}</td><td>${formatNumber(item.minimum_stock)} ${escapeHTML(item.unit_symbol)}</td></tr>`).join('') : '<tr><td colspan="4">Tidak ada stok menipis. Stok aman!</td></tr>';
+    }
+    const recent = $('dashboardRecentSales');
+    if (recent) {
+      const rows = data.recent_sales || [];
+      recent.innerHTML = rows.length ? rows.map(item => `<div class="li"><div><b>${escapeHTML(item.invoice_number)}</b><span>${escapeHTML(item.customer_name)} · ${escapeHTML(item.cashier)}</span></div><em>${rupiah(item.total_amount)}</em></div>`).join('') : '<p class="s">Belum ada transaksi penjualan.</p>';
+    }
+  } catch (error) {
+    console.warn('Dashboard summary gagal dimuat:', error);
+    ['metricSalesToday','metricTransactionsToday','metricProducts','metricLowStock','metricSalesMonth','metricTransactionsMonth','metricStockIn','metricStockOut'].forEach(id => { const node=$(id); if(node) node.textContent='Gagal memuat'; });
+  }
 }
 
 function pageHeader(title,key,crumb,description) {
@@ -439,6 +532,181 @@ function gudangPage() {
       <div class="stock-bar"><div class="hd"><b>Habis</b><b>14%</b></div><div class="line"><span style="width:14%;background:#D9884A"></span></div></div>
     </div></section>`;
 }
+function inventoryPage() {
+  return `${pageHeader('Persediaan','persediaan','OPERASIONAL','Kelola stok barang, catat barang masuk dan keluar, serta pantau seluruh riwayat perubahan stok.')}
+    <div class="stats inventory-stats">
+      ${statCard('Total Produk','Memuat...','Produk aktif','#F7C6D6','var(--pinkd)','package','#BD6F8D')}
+      ${statCard('Total Unit Stok','Memuat...','Jumlah seluruh persediaan','#CBEBE5','var(--deep)','box','#459F96')}
+      ${statCard('Stok Menipis','Memuat...','Perlu segera diperiksa','#FFE2D0','#D9884A','bell','#D9884A')}
+      ${statCard('Pergerakan Bulan Ini','Memuat...','Barang masuk dan keluar','#EBD3EA','#8D5E93','hist','#8D5E93')}
+    </div>
+    <section class="card pn inventory-workspace">
+      <div class="inventory-tabs" role="tablist" aria-label="Bagian persediaan">
+        <button type="button" class="inventory-tab active" role="tab" aria-selected="true" data-inventory-tab="stock">${icon('box')}Stok Barang</button>
+        <button type="button" class="inventory-tab" role="tab" aria-selected="false" data-inventory-tab="movement">${icon('inbox')}Pergerakan Stok</button>
+        <button type="button" class="inventory-tab" role="tab" aria-selected="false" data-inventory-tab="history">${icon('hist')}Riwayat Stok</button>
+      </div>
+      <section class="inventory-panel" data-inventory-panel="stock">
+        <div class="hd"><div><h4>Stok Barang Saat Ini</h4><p class="s">Jumlah stok terbaru setelah barang masuk, barang keluar, dan transaksi kasir.</p></div><button class="btn" type="button" data-inventory-goto="movement">+ Catat Pergerakan</button></div>
+        <div class="tb inventory-toolbar"><div class="sr"><span data-i="search"></span><input id="inventoryStockSearch" placeholder="Cari kode atau nama barang..."></div><select class="sel" id="inventoryStockFilter"><option value="all">Semua Kondisi</option><option value="low">Stok Menipis</option><option value="safe">Stok Aman</option></select></div>
+        <div class="ovf"><table class="data-table"><thead><tr><th>KODE</th><th>NAMA BARANG</th><th>KATEGORI</th><th>STOK TERSEDIA</th><th>BATAS MINIMUM</th><th>KONDISI</th></tr></thead><tbody id="inventoryStockRows"><tr><td colspan="6">Memuat stok barang...</td></tr></tbody></table></div>
+        <p class="inventory-footnote">Stok di halaman ini mengikuti data produk pada database.</p>
+      </section>
+      <section class="inventory-panel" data-inventory-panel="movement" hidden>
+        <div class="hd"><div><h4>Catat Pergerakan Stok</h4><p class="s">Gunakan satu formulir untuk barang masuk maupun barang keluar.</p></div></div>
+        <form id="inventoryMovementForm" class="inventory-form">
+          <div class="inventory-form-grid">
+            <div class="inventory-field"><label for="inventoryMovementType">Jenis Pergerakan</label><select class="in" id="inventoryMovementType" required><option value="masuk">Barang Masuk — menambah stok</option><option value="keluar">Barang Keluar — mengurangi stok</option></select></div>
+            <div class="inventory-field"><label for="inventoryProduct">Pilih Barang</label><select class="in" id="inventoryProduct" required><option value="">Memuat barang...</option></select></div>
+            <div class="inventory-field"><label for="inventoryQuantity">Jumlah</label><input class="in" id="inventoryQuantity" type="number" min="0.01" step="0.01" placeholder="Masukkan jumlah barang" required></div>
+            <div class="inventory-field"><label for="inventoryNotes">Keterangan</label><input class="in" id="inventoryNotes" type="text" maxlength="240" placeholder="Contoh: stok diterima dari supplier / barang rusak"></div>
+          </div>
+          <div class="inventory-hint" id="inventoryMovementHint">Barang masuk akan menambah jumlah stok secara otomatis.</div>
+          <div class="inventory-form-actions"><button class="btn secondary" type="reset">Reset</button><button class="btn" type="submit" id="inventoryMovementSubmit">Simpan Pergerakan Stok</button></div>
+        </form>
+      </section>
+      <section class="inventory-panel" data-inventory-panel="history" hidden>
+        <div class="hd"><div><h4>Riwayat Perubahan Stok</h4><p class="s">Termasuk barang masuk, barang keluar manual, dan barang terjual melalui Kasir.</p></div><button class="btn secondary" type="button" id="inventoryRefreshHistory">Muat Ulang</button></div>
+        <div class="tb inventory-toolbar"><div class="sr"><span data-i="search"></span><input id="inventoryHistorySearch" placeholder="Cari barang, pengguna, atau keterangan..."></div><select class="sel" id="inventoryHistoryFilter"><option value="all">Semua Aktivitas</option><option value="masuk">Barang Masuk</option><option value="keluar">Barang Keluar</option><option value="penjualan">Penjualan Kasir</option><option value="penyesuaian">Penyesuaian</option><option value="retur">Retur</option></select></div>
+        <div class="ovf"><table class="data-table"><thead><tr><th>TANGGAL</th><th>BARANG</th><th>JENIS AKTIVITAS</th><th>PERUBAHAN</th><th>STOK AKHIR</th><th>PENGGUNA</th><th>KETERANGAN</th></tr></thead><tbody id="inventoryHistoryRows"><tr><td colspan="7">Memuat riwayat stok...</td></tr></tbody></table></div>
+      </section>
+    </section>`;
+}
+
+let inventoryCache = {products:[], movements:[]};
+function formatInventoryDate(value) {
+  if (!value) return '-';
+  const date = new Date(String(value).replace(' ','T'));
+  return Number.isNaN(date.getTime()) ? String(value) : new Intl.DateTimeFormat('id-ID',{dateStyle:'medium',timeStyle:'short'}).format(date);
+}
+function movementLabel(type) {
+  return ({masuk:'Barang Masuk',keluar:'Barang Keluar',penjualan:'Penjualan Kasir',penyesuaian:'Penyesuaian Stok',retur:'Retur'})[type] || type;
+}
+function renderInventoryStock() {
+  const mount = $('inventoryStockRows');
+  if (!mount) return;
+  const query = ($('inventoryStockSearch')?.value || '').trim().toLowerCase();
+  const filter = $('inventoryStockFilter')?.value || 'all';
+  const rows = inventoryCache.products.filter(item => {
+    const low = Number(item.stock_quantity) <= Number(item.minimum_stock);
+    const matchesText = `${item.sku} ${item.product_name} ${item.category_name}`.toLowerCase().includes(query);
+    return matchesText && (filter === 'all' || (filter === 'low' ? low : !low));
+  });
+  mount.innerHTML = rows.length ? rows.map(item => {
+    const low = Number(item.stock_quantity) <= Number(item.minimum_stock);
+    const status = low ? '<span class="bd m">Menipis</span>' : '<span class="bd w">Aman</span>';
+    return `<tr><td>${escapeHTML(item.sku)}</td><td>${escapeHTML(item.product_name)}</td><td>${escapeHTML(item.category_name || '-')}</td><td><b>${formatNumber(item.stock_quantity)} ${escapeHTML(item.unit_symbol)}</b></td><td>${formatNumber(item.minimum_stock)} ${escapeHTML(item.unit_symbol)}</td><td>${status}</td></tr>`;
+  }).join('') : '<tr><td colspan="6">Tidak ada barang yang sesuai dengan pencarian.</td></tr>';
+}
+function renderInventoryProducts() {
+  const select = $('inventoryProduct');
+  if (!select) return;
+  const previous = select.value;
+  select.innerHTML = '<option value="">Pilih barang</option>' + inventoryCache.products.map(item => `<option value="${Number(item.product_id)}">${escapeHTML(item.sku)} — ${escapeHTML(item.product_name)} (stok: ${formatNumber(item.stock_quantity)} ${escapeHTML(item.unit_symbol)})</option>`).join('');
+  if (previous && inventoryCache.products.some(item => String(item.product_id) === previous)) select.value = previous;
+}
+function renderInventoryHistory() {
+  const mount = $('inventoryHistoryRows');
+  if (!mount) return;
+  const query = ($('inventoryHistorySearch')?.value || '').trim().toLowerCase();
+  const filter = $('inventoryHistoryFilter')?.value || 'all';
+  const rows = inventoryCache.movements.filter(item => {
+    const text = `${item.sku} ${item.product_name} ${item.username} ${item.notes || ''} ${movementLabel(item.movement_type)}`.toLowerCase();
+    return text.includes(query) && (filter === 'all' || item.movement_type === filter);
+  });
+  mount.innerHTML = rows.length ? rows.map(item => {
+    const change = Number(item.quantity_change || 0);
+    const sign = change > 0 ? '+' : '';
+    const color = change > 0 ? 'var(--deep)' : change < 0 ? 'var(--pinkd)' : 'var(--ink)';
+    return `<tr><td>${escapeHTML(formatInventoryDate(item.movement_date))}</td><td><b>${escapeHTML(item.sku)}</b><br><span class="s">${escapeHTML(item.product_name)}</span></td><td>${escapeHTML(movementLabel(item.movement_type))}</td><td><b style="color:${color}">${sign}${formatNumber(change)} ${escapeHTML(item.unit_symbol)}</b></td><td>${formatNumber(item.stock_after)} ${escapeHTML(item.unit_symbol)}</td><td>${escapeHTML(item.username || '-')}</td><td>${escapeHTML(item.notes || '-')}</td></tr>`;
+  }).join('') : '<tr><td colspan="7">Belum ada riwayat pergerakan stok.</td></tr>';
+}
+function renderInventoryMetrics() {
+  const products = inventoryCache.products;
+  const low = products.filter(item => Number(item.stock_quantity) <= Number(item.minimum_stock)).length;
+  const totalUnits = products.reduce((sum,item) => sum + Number(item.stock_quantity || 0),0);
+  const monthNow = new Date();
+  const monthPrefix = `${monthNow.getFullYear()}-${String(monthNow.getMonth()+1).padStart(2,'0')}`;
+  const monthMovements = inventoryCache.movements.filter(item => String(item.movement_date || '').slice(0,7) === monthPrefix).length;
+  const values = document.querySelectorAll('.inventory-stats .st strong');
+  if (values[0]) values[0].textContent = formatNumber(products.length);
+  if (values[1]) values[1].textContent = formatNumber(totalUnits);
+  if (values[2]) values[2].textContent = formatNumber(low);
+  if (values[3]) values[3].textContent = formatNumber(monthMovements);
+}
+async function loadInventoryData() {
+  if (!window.HIFIVE_API?.enabled) {
+    showToast('Persediaan memerlukan koneksi database melalui XAMPP.');
+    return;
+  }
+  const response = await fetch(`${window.HIFIVE_API.baseUrl}?action=inventory-data`, {credentials:'same-origin'});
+  const result = await response.json();
+  if (!response.ok || !result.success) throw new Error(result.message || 'Data persediaan gagal dimuat.');
+  inventoryCache = {products:result.data.products || [], movements:result.data.movements || []};
+  renderInventoryMetrics();
+  renderInventoryStock();
+  renderInventoryProducts();
+  renderInventoryHistory();
+}
+function setInventoryTab(tab) {
+  document.querySelectorAll('[data-inventory-tab]').forEach(button => {
+    const active = button.dataset.inventoryTab === tab;
+    button.classList.toggle('active',active);
+    button.setAttribute('aria-selected',String(active));
+  });
+  document.querySelectorAll('[data-inventory-panel]').forEach(panel => { panel.hidden = panel.dataset.inventoryPanel !== tab; });
+}
+function bindInventoryPage() {
+  $('view').querySelectorAll('[data-inventory-tab]').forEach(button => button.addEventListener('click',() => setInventoryTab(button.dataset.inventoryTab)));
+  $('view').querySelectorAll('[data-inventory-goto]').forEach(button => button.addEventListener('click',() => setInventoryTab(button.dataset.inventoryGoto)));
+  $('inventoryStockSearch')?.addEventListener('input',renderInventoryStock);
+  $('inventoryStockFilter')?.addEventListener('change',renderInventoryStock);
+  $('inventoryHistorySearch')?.addEventListener('input',renderInventoryHistory);
+  $('inventoryHistoryFilter')?.addEventListener('change',renderInventoryHistory);
+  $('inventoryRefreshHistory')?.addEventListener('click',() => loadInventoryData().catch(error => showToast(error.message)));
+  $('inventoryMovementType')?.addEventListener('change',() => {
+    const type = $('inventoryMovementType').value;
+    $('inventoryMovementHint').textContent = type === 'masuk' ? 'Barang masuk akan menambah jumlah stok secara otomatis.' : 'Barang keluar akan mengurangi jumlah stok. Pastikan jumlah tidak melebihi stok tersedia.';
+  });
+  $('inventoryMovementForm')?.addEventListener('submit',async event => {
+    event.preventDefault();
+    const submit = $('inventoryMovementSubmit');
+    const payload = {
+      product_id:Number($('inventoryProduct').value),
+      movement_type:$('inventoryMovementType').value,
+      quantity:Number($('inventoryQuantity').value),
+      notes:$('inventoryNotes').value.trim()
+    };
+    if (!payload.product_id || !Number.isFinite(payload.quantity) || payload.quantity <= 0) return showToast('Pilih barang dan isi jumlah lebih dari nol.');
+    if (payload.movement_type === 'keluar' && !payload.notes) return showToast('Keterangan barang keluar wajib diisi, misalnya rusak, kedaluwarsa, atau hilang.');
+    submit.disabled = true;
+    submit.textContent = 'Menyimpan...';
+    try {
+      const response = await fetch(`${window.HIFIVE_API.baseUrl}?action=stock-movement`, {method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify(payload)});
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error(result.message || 'Pergerakan stok gagal disimpan.');
+      $('inventoryMovementForm').reset();
+      $('inventoryMovementType').dispatchEvent(new Event('change'));
+      await loadInventoryData();
+      setInventoryTab('history');
+      showToast(result.message || 'Pergerakan stok berhasil disimpan.');
+      if (typeof window.refreshInventoryFromApi === 'function') await window.refreshInventoryFromApi();
+    } catch (error) {
+      showToast(error.message || 'Terjadi kesalahan saat menyimpan pergerakan stok.');
+    } finally {
+      submit.disabled = false;
+      submit.textContent = 'Simpan Pergerakan Stok';
+    }
+  });
+  loadInventoryData().catch(error => {
+    console.error('Persediaan gagal dimuat:',error);
+    const stock = $('inventoryStockRows');
+    if (stock) stock.innerHTML = `<tr><td colspan="6">${escapeHTML(error.message)}</td></tr>`;
+    const history = $('inventoryHistoryRows');
+    if (history) history.innerHTML = `<tr><td colspan="7">${escapeHTML(error.message)}</td></tr>`;
+  });
+}
+
 const PRODUCTS = [
   {code:'BRG-001',name:'Indomie Goreng',category:'Makanan',price:3000,stock:'50 pcs',symbol:'M',color:'#FBE8EF'},
   {code:'BRG-002',name:'Aqua 600 ml',category:'Minuman',price:3500,stock:'120 botol',symbol:'A',color:'#DDF3EE'},
@@ -447,6 +715,14 @@ const PRODUCTS = [
   {code:'BRG-005',name:'Susu UHT 1 L',category:'Minuman',price:18000,stock:'5 kotak',symbol:'S',color:'#E2F5F1'},
   {code:'BRG-006',name:'Minyak Goreng 1 L',category:'Sembako',price:18500,stock:'36 botol',symbol:'M',color:'#FFF0E3'}
 ];
+async function refreshInventoryFromApi() {
+  if (!window.HIFIVE_API?.enabled) return;
+  const response = await fetch(`${window.HIFIVE_API.baseUrl}?action=products`, {credentials:'same-origin'});
+  const result = await response.json();
+  if (!response.ok || !result.success || !Array.isArray(result.data)) throw new Error(result.message || 'Gagal memuat produk.');
+  PRODUCTS.splice(0, PRODUCTS.length, ...result.data.map(item => ({...item, stock:`${item.stock} ${item.unitName || item.unit}`, color:'#FBE8EF'})));
+}
+window.refreshInventoryFromApi = refreshInventoryFromApi;
 function rupiah(value) { return `Rp${Number(value || 0).toLocaleString('id-ID')}`; }
 function cartTotal() { return cart.reduce((sum,item)=>sum+item.price*item.qty,0); }
 function renderCart() {
@@ -461,20 +737,19 @@ function renderCart() {
 }
 function cashierPage() {
   cart = [];
-  return `${pageHeader('Modul Kasir','kasir','PENJUALAN','Proses transaksi penjualan supermarket dengan cepat dan teratur.')}
+  return `${pageHeader('Modul Kasir','kasir','PENJUALAN','Layani pembelian pelanggan, hitung pembayaran, dan simpan transaksi penjualan.')}
     <div class="module-layout">
       <section class="card pn"><div class="hd"><h4>${navIcon('Barang')}Daftar Produk</h4><span class="s">${PRODUCTS.length} produk tersedia</span></div>
         <div class="sr" style="max-width:none;width:100%;margin:14px 0"><span data-i="search"></span><input id="productSearch" placeholder="Cari nama atau kode barang..."></div>
-        <div class="chips" style="margin:10px 0 16px"><span class="product-filter active" data-category="Semua">Semua</span><span class="product-filter" data-category="Makanan">Makanan</span><span class="product-filter" data-category="Minuman">Minuman</span><span class="product-filter" data-category="Sembako">Sembako</span></div>
-        <div class="product-grid" id="productGrid">${PRODUCTS.map(product=>`<article class="product-card" data-category="${product.category}" data-name="${product.name.toLowerCase()}"><div class="product-art" style="background:${product.color}">${product.symbol}</div><b>${product.name}</b><strong>${rupiah(product.price)}</strong><small>${product.stock}</small><button class="btn" type="button" data-add-product="${product.code}">+ Tambah</button></article>`).join('')}</div>
+        <div class="chips" style="margin:10px 0 16px"><span class="product-filter active" data-category="Semua">Semua</span><span class="product-filter" data-category="Makanan">Makanan</span><span class="product-filter" data-category="Minuman">Minuman</span><span class="product-filter" data-category="Sembako">Sembako</span><span class="product-filter" data-category="Bakery">Bakery</span></div>
+        <div class="product-grid" id="productGrid">${PRODUCTS.map(product=>`<article class="product-card" data-category="${product.category}" data-name="${product.name.toLowerCase()}"><div class="product-art" style="background:${product.color}">${product.symbol}</div><b>${product.name}</b><strong>${rupiah(product.price)}</strong><small>Stok tersedia: ${getPosStock(product)} ${product.stock.replace(/[0-9. ]/g,'')}</small><button class="btn" type="button" data-add-product="${product.code}">+ Tambah</button></article>`).join('')}</div>
       </section>
       <section class="card pn cart-panel"><div class="hd"><h4>${icon('cash')}Keranjang</h4><span class="bd" id="cartCount">0 Item</span></div>
         <div class="cart-items" id="cartItems"><div class="empty-cart">Keranjang masih kosong.<br>Pilih produk untuk memulai transaksi.</div></div>
         <div class="summary-line"><span>Subtotal</span><b id="cartSubtotal">Rp0</b></div><div class="summary-line"><span>Diskon</span><b>Rp0</b></div><div class="summary-line total"><span>Total Belanja</span><b id="cartTotal">Rp0</b></div>
-        <label for="paymentAmount">Uang Pembayaran</label><input class="in" id="paymentAmount" type="number" min="0" placeholder="Masukkan nominal pembayaran">
+        <label for="customerName">Nama Pelanggan (opsional)</label><input class="in" id="customerName" placeholder="Pelanggan umum"><label for="paymentAmount">Uang Pembayaran</label><input class="in" id="paymentAmount" type="number" min="0" placeholder="Masukkan nominal pembayaran">
         <div class="summary-line" style="background:#FFF7FA;padding:13px;border-radius:10px"><span>Kembalian</span><b id="changeAmount">Rp0</b></div>
-        <button class="btn w" id="processPayment" type="button" style="margin-top:12px">Proses Pembayaran</button><button class="btn secondary w" id="clearCart" type="button" style="margin-top:9px">Kosongkan Keranjang</button>
-        <small class="field-hint">Stok pada demo ini tidak tersambung ke database.</small>
+        <button class="btn w" id="processPayment" type="button" style="margin-top:12px">Proses Pembayaran</button><button class="btn secondary w" id="clearCart" type="button" style="margin-top:9px">Kosongkan Keranjang</button><small class="field-hint">Transaksi akan disimpan ke database MySQL dan stok diperbarui otomatis.</small>
       </section>
     </div>`;
 }
@@ -485,12 +760,30 @@ function updateChange() {
   const paid = Number(input.value || 0);
   result.textContent = rupiah(Math.max(0,paid-cartTotal()));
 }
+function readSavedTheme() {
+  const key = `hifive_theme_${String(currentUser?.username || 'guest').toLowerCase()}`;
+  return localStorage.getItem(key) || 'light';
+}
+function applyTheme(theme, persist = false) {
+  const normalized = theme === 'dark' ? 'dark' : 'light';
+  document.documentElement.dataset.theme = normalized;
+  if (persist) {
+    const key = `hifive_theme_${String(currentUser?.username || 'guest').toLowerCase()}`;
+    localStorage.setItem(key, normalized);
+  }
+  const switchControl = $('themeSwitch');
+  if (switchControl) switchControl.checked = normalized === 'dark';
+  const label = $('themeModeLabel');
+  if (label) label.textContent = normalized === 'dark' ? 'Dark mode aktif' : 'Light mode aktif';
+}
 function renderPage(title,key) {
   if (key === 'dashboard') return dashboard();
-  if (key === 'gudang') return gudangPage();
+  if (key === 'persediaan') return inventoryPage();
   if (key === 'kasir') return cashierPage();
-  if (key === 'pengaturan') return `${pageHeader(title,key,'PREFERENSI','Atur preferensi tampilan dan informasi akun HiFive Inventory.')}<section class="card pn"><h4>Preferensi Akun</h4><p class="s">Akun yang sedang digunakan</p><div class="li"><div><b>${escapeHTML(currentUser.username)}</b><span>${escapeHTML(roleName(currentUser.role))}</span></div></div><div class="li"><div><b>Tampilan</b><span>Palet HiFive Pink & Tosca</span></div></div><div class="li"><div><b>Mode</b><span>Light mode</span></div></div></section>`;
-  if (key === 'laporan') return `${pageHeader(title,key,'ANALISIS','Ringkasan performa persediaan dan transaksi supermarket.')}<div class="stats">${statCard('Total Penjualan','Rp12,8 jt','Periode bulan ini','#F7C6D6','var(--pinkd)','cash','#BD6F8D')}${statCard('Barang Masuk','1.250','Unit diterima','#CBEBE5','var(--deep)','inbox','#459F96')}${statCard('Barang Keluar','1.198','Unit terjual / keluar','#FFE2D0','#D9884A','package','#D9884A')}</div><section class="card pn"><h4>${icon('chart')}Ringkasan Aktivitas</h4><p class="s">Grafik contoh untuk tampilan laporan.</p><svg viewBox="0 0 740 220" style="width:100%"><g stroke="#F0DFE7"><path d="M10 30H730M10 80H730M10 130H730M10 180H730"/></g><path d="M20 160L125 130L230 142L335 90L440 110L545 55L650 74L720 38" fill="none" stroke="#79C9BF" stroke-width="4" stroke-linecap="round"/><path d="M20 185L125 170L230 180L335 145L440 158L545 125L650 137L720 110" fill="none" stroke="#D88FA8" stroke-width="3" stroke-linecap="round"/></svg></section>`;
+  if (key === 'pengaturan') {
+    const dark = readSavedTheme() === 'dark';
+    return `${pageHeader(title,key,'PREFERENSI','Atur preferensi tampilan akun HiFive Inventory.')}<section class="card pn preferences-card"><h4>Preferensi Akun</h4><p class="s">Pengaturan ini berlaku untuk akun yang sedang digunakan.</p><div class="li"><div><b>${escapeHTML(currentUser.username)}</b><span>${escapeHTML(roleName(currentUser.role))}</span></div></div><div class="preference-control"><div class="preference-copy"><b>Mode tampilan</b><span id="themeModeLabel">${dark ? 'Dark mode aktif' : 'Light mode aktif'}</span><small>Ubah tampilan aplikasi menjadi terang atau gelap.</small></div><label class="switch-control" for="themeSwitch"><input type="checkbox" id="themeSwitch" ${dark ? 'checked' : ''}><span class="switch-track" aria-hidden="true"></span></label></div></section>`;
+  }
   return genericPage(title,key);
 }
 
@@ -503,9 +796,16 @@ function renderRoute() {
     return;
   }
   currentUser = sessionUser;
+  renderNavigationForRole(currentUser.role);
+  applyTheme(readSavedTheme());
   updateProfileUI();
   const requested = slug(location.hash.replace(/^#/,'') || 'dashboard');
-  const key = MENU_TITLES.has(requested) ? requested : 'dashboard';
+  const allowed = MENU_TITLES.has(requested);
+  const key = allowed ? requested : 'dashboard';
+  if (!allowed && requested !== 'dashboard') {
+    history.replaceState(null, '', `${location.pathname}${location.search}#dashboard`);
+    showToast('Menu tersebut tidak tersedia untuk role akun ini.');
+  }
   currentPageKey = key;
   $('login').classList.add('hide');
   $('app').classList.remove('hide');
@@ -523,9 +823,13 @@ function renderRoute() {
   $('view').scrollTop = 0;
   $('side').classList.remove('show');
   if (key === 'kasir') bindCashier();
+  if (key === 'dashboard') void loadDashboardSummary();
   bindPageTools();
+  if (key === 'persediaan') bindInventoryPage();
 }
 function bindPageTools() {
+  const themeSwitch = $('themeSwitch');
+  if (themeSwitch) themeSwitch.addEventListener('change', () => applyTheme(themeSwitch.checked ? 'dark' : 'light', true));
   if (window.HiFiveCRUD && window.HiFiveCRUD.isMasterPage(currentPageKey)) { window.HiFiveCRUD.bind(); return; }
   const search = $('pageSearch');
   if (search) search.addEventListener('input', () => filterCurrentTable(search.value));
@@ -544,6 +848,20 @@ function filterCurrentTable(query = '',status = '') {
     row.style.display = visible ? '' : 'none';
   });
 }
+function readSales() {
+  try { return JSON.parse(localStorage.getItem('hifive_sales_v1') || '[]'); }
+  catch (_) { return []; }
+}
+function writeSales(sales) { localStorage.setItem('hifive_sales_v1', JSON.stringify(sales)); }
+function readPosStock() {
+  try { return JSON.parse(localStorage.getItem('hifive_pos_stock_v1') || '{}'); }
+  catch (_) { return {}; }
+}
+function getPosStock(product) {
+  if (window.HIFIVE_API?.enabled) return Number.parseFloat(product?.stock) || 0;
+  const stored = readPosStock();
+  return Number.isFinite(Number(stored[product.code])) ? Number(stored[product.code]) : Number.parseFloat(product.stock) || 0;
+}
 function bindCashier() {
   $('productGrid')?.addEventListener('click',(event) => {
     const button = event.target.closest('[data-add-product]');
@@ -551,6 +869,8 @@ function bindCashier() {
     const product = PRODUCTS.find(item=>item.code === button.dataset.addProduct);
     if (!product) return;
     const existing = cart.find(item=>item.code === product.code);
+    const stock = getPosStock(product);
+    if ((existing?.qty || 0) >= stock) return showToast(`Stok ${product.name} tidak mencukupi.`);
     if (existing) existing.qty += 1;
     else cart.push({...product,qty:1});
     renderCart();
@@ -560,20 +880,74 @@ function bindCashier() {
     if (!button) return;
     const item = cart.find(product=>product.code === button.dataset.code);
     if (!item) return;
-    item.qty += Number(button.dataset.qty);
+    const product = PRODUCTS.find(p=>p.code===item.code);
+    const next = item.qty + Number(button.dataset.qty);
+    if (next > getPosStock(product)) return showToast(`Stok ${item.name} tidak mencukupi.`);
+    item.qty = next;
     if (item.qty <= 0) cart = cart.filter(product=>product.code !== item.code);
     renderCart();
   });
   $('paymentAmount')?.addEventListener('input',updateChange);
-  $('clearCart')?.addEventListener('click',() => {cart=[];renderCart();$('paymentAmount').value='';showToast('Keranjang dikosongkan.');});
-  $('processPayment')?.addEventListener('click',() => {
+  $('clearCart')?.addEventListener('click',() => {cart=[];renderCart();$('paymentAmount').value='';$('customerName').value='';showToast('Keranjang dikosongkan.');});
+  $('processPayment')?.addEventListener('click', async () => {
     if (!cart.length) return showToast('Tambahkan produk ke keranjang terlebih dahulu.');
     const paid = Number($('paymentAmount').value || 0);
     const total = cartTotal();
     if (paid < total) return showToast('Nominal pembayaran masih kurang.');
-    const transactionNo = `POS-${Date.now().toString().slice(-6)}`;
-    cart=[];renderCart();$('paymentAmount').value='';
-    showToast(`Transaksi ${transactionNo} berhasil diproses (demo).`);
+    if (window.HIFIVE_API?.enabled) {
+      const paymentButton = $('processPayment');
+      paymentButton.disabled = true;
+      paymentButton.textContent = 'Menyimpan transaksi...';
+      try {
+        const response = await fetch(`${window.HIFIVE_API.baseUrl}?action=checkout`, {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            cashier: currentUser?.username || 'kasir',
+            customer: $('customerName').value.trim() || 'Pelanggan Umum',
+            paid,
+            items: cart.map(item => ({code: item.code, qty: item.qty}))
+          })
+        });
+        const result = await response.json();
+        if (!response.ok || !result.success) throw new Error(result.message || 'Transaksi gagal disimpan.');
+        const sale = result.data;
+        await refreshInventoryFromApi();
+        const stockState = readPosStock();
+        sale.items.forEach(item => { stockState[item.code] = Number(item.stock_after); });
+        localStorage.setItem('hifive_pos_stock_v1', JSON.stringify(stockState));
+        const receipt = [`HIFIVE MINIMARKET`,`No: ${sale.transactionNo}`,`Tanggal: ${new Date(sale.date).toLocaleString('id-ID')}`,`Kasir: ${sale.cashier}`,`Pelanggan: ${sale.customer}`,`--------------------------------`,...sale.items.map(i=>`${i.name} x${i.qty}  ${rupiah(i.subtotal)}`),`--------------------------------`,`Total: ${rupiah(sale.subtotal)}`,`Bayar: ${rupiah(sale.paid)}`,`Kembali: ${rupiah(sale.change)}`,`Terima kasih telah berbelanja!`].join('\n');
+        localStorage.setItem('hifive_last_receipt_v1', receipt);
+        cart = [];
+        renderCart();
+        $('paymentAmount').value = '';
+        $('customerName').value = '';
+        showToast(`Transaksi ${sale.transactionNo} tersimpan di database. Struk siap dicetak.`);
+        setTimeout(() => { if (confirm('Transaksi berhasil. Cetak struk sekarang?')) { const w=window.open('','_blank','width=420,height=650'); if(w){w.document.write(`<pre style="font:14px monospace;white-space:pre-wrap">${escapeHTML(receipt)}</pre>`);w.document.close();w.focus();w.print();} } },100);
+      } catch (error) {
+        showToast(error.message || 'Tidak dapat terhubung ke database.');
+      } finally {
+        paymentButton.disabled = false;
+        paymentButton.innerHTML = 'Proses Pembayaran';
+        fillIcons(paymentButton);
+      }
+      return;
+    }
+    const stockState = readPosStock();
+    for (const item of cart) {
+      const product = PRODUCTS.find(p=>p.code===item.code);
+      if (item.qty > getPosStock(product)) return showToast(`Stok ${item.name} berubah atau tidak mencukupi.`);
+    }
+    const transactionNo = `POS-${new Date().toISOString().replace(/[-:TZ.]/g,'').slice(0,14)}`;
+    const sale = { transactionNo, date:new Date().toISOString(), customer:$('customerName').value.trim() || 'Pelanggan Umum', cashier:currentUser?.username || 'kasir', subtotal:total, paid, change:paid-total, items:cart.map(item=>({...item,subtotal:item.qty*item.price})) };
+    cart.forEach(item => { const product=PRODUCTS.find(p=>p.code===item.code); stockState[item.code]=getPosStock(product)-item.qty; });
+    localStorage.setItem('hifive_pos_stock_v1',JSON.stringify(stockState));
+    const sales=readSales(); sales.unshift(sale); writeSales(sales);
+    const receipt = [`HIFIVE MINIMARKET`,`No: ${sale.transactionNo}`,`Tanggal: ${new Date(sale.date).toLocaleString('id-ID')}`,`Kasir: ${sale.cashier}`,`Pelanggan: ${sale.customer}`,`--------------------------------`,...sale.items.map(i=>`${i.name} x${i.qty}  ${rupiah(i.subtotal)}`),`--------------------------------`,`Total: ${rupiah(sale.subtotal)}`,`Bayar: ${rupiah(sale.paid)}`,`Kembali: ${rupiah(sale.change)}`,`Terima kasih telah berbelanja!`].join('\n');
+    localStorage.setItem('hifive_last_receipt_v1',receipt);
+    cart=[];renderCart();$('paymentAmount').value='';$('customerName').value='';
+    showToast(`Transaksi ${transactionNo} berhasil disimpan. Struk siap dicetak.`);
+    setTimeout(() => { if (confirm('Transaksi berhasil. Cetak struk sekarang?')) { const w=window.open('','_blank','width=420,height=650'); if(w){w.document.write(`<pre style="font:14px monospace;white-space:pre-wrap">${escapeHTML(receipt)}</pre>`);w.document.close();w.focus();w.print();} } },100);
   });
   $('productSearch')?.addEventListener('input',(event) => {
     const query = event.target.value.toLowerCase();
@@ -657,8 +1031,10 @@ function showProfileInfo() {
 $('sideProfileInfo').addEventListener('click',showProfileInfo);
 $('topProfileInfo').addEventListener('click',showProfileInfo);
 function logout() {
+  if (window.HIFIVE_API?.enabled) fetch(`${window.HIFIVE_API.baseUrl}?action=logout`, {method:'POST',credentials:'same-origin'}).catch(() => {});
   clearSession();
   currentUser = null;
+  renderNavigationForRole(null);
   cart = [];
   location.hash = '';
   $('app').classList.add('hide');
@@ -741,7 +1117,8 @@ $('globalSearch').addEventListener('keydown',(event)=>{
   if (event.key !== 'Enter') return;
   const query = event.target.value.trim();
   if (!query) return;
-  location.hash = 'barang';
+  const target = MENU_TITLES.has('barang') ? 'barang' : 'dashboard';
+  location.hash = target;
   setTimeout(()=>{const input=$('pageSearch');if(input){input.value=query;filterCurrentTable(query);}},80);
 });
 window.addEventListener('hashchange',renderRoute);
@@ -758,6 +1135,9 @@ async function init() {
   fillIcons(document);
   currentUser = restoreUser();
   if (currentUser) {
+    renderNavigationForRole(currentUser.role);
+    applyTheme(readSavedTheme());
+    if (window.HIFIVE_API?.enabled) { try { await window.HiFiveCRUD?.syncFromApi(); await refreshInventoryFromApi(); } catch(error) { console.warn('Sinkronisasi data gagal:',error); } }
     $('login').classList.add('hide');
     $('app').classList.remove('hide');
     if (!location.hash) location.hash = 'dashboard';
